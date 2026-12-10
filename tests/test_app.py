@@ -314,3 +314,34 @@ def test_degraded_page_is_not_cached(http, monkeypatch):
     monkeypatch.setattr(app_module, "_get_sb", lambda: (_ for _ in ()).throw(RuntimeError("down")))
     r = http.get("/")
     assert r.headers.get("Cache-Control") == "no-store"
+
+
+def test_leads_index_lists_locations_not_every_combo(http):
+    html = http.get("/leads").get_data(as_text=True)
+    assert 'href="/leads/in/cairo-egypt"' in html
+    assert 'href="/leads/in/london-united-kingdom"' in html
+    assert 'href="/leads/gym-cairo-egypt"' not in html
+
+
+def test_location_page_lists_its_categories(http):
+    r = http.get("/leads/in/cairo-egypt")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200
+    assert 'href="/leads/gym-cairo-egypt"' in html
+    assert 'href="/leads/dentists-cairo-egypt"' in html
+    assert "london" not in html.lower().split("<main")[1]
+    assert "s-maxage=21600" in r.headers.get("Cache-Control", "")
+
+
+def test_unknown_location_page_404(http):
+    assert http.get("/leads/in/atlantis").status_code == 404
+
+
+def test_sitemap_lists_location_pages(http):
+    xml = http.get("/sitemap.xml").get_data(as_text=True)
+    assert "/leads/in/cairo-egypt" in xml
+
+
+def test_leads_page_breadcrumb_links_to_location(http):
+    html = http.get("/leads/gym-cairo-egypt").get_data(as_text=True)
+    assert 'href="/leads/in/cairo-egypt"' in html
