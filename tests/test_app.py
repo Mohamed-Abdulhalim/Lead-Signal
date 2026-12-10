@@ -289,3 +289,28 @@ def test_landing_faq_explains_data_age(http):
     html = http.get("/").get_data(as_text=True)
     assert "Is the data up to date?" in html
     assert "Collection stopped on October 15, 2026" in html
+
+
+def test_pages_are_cached_at_the_edge(http):
+    for path in ["/", "/leads", "/leads/gym-cairo-egypt"]:
+        cc = http.get(path).headers.get("Cache-Control", "")
+        assert "s-maxage=21600" in cc, path
+
+
+def test_search_results_are_cached_at_the_edge(http):
+    r = http.get("/search?location=Cairo,%20Egypt&category=gym")
+    assert r.status_code == 200
+    assert "s-maxage=3600" in r.headers.get("Cache-Control", "")
+
+
+def test_unknown_page_404_is_cached_briefly(http):
+    r = http.get("/leads/not-a-real-combo")
+    assert r.status_code == 404
+    assert "s-maxage=3600" in r.headers.get("Cache-Control", "")
+
+
+def test_degraded_page_is_not_cached(http, monkeypatch):
+    app_module._cache.clear()
+    monkeypatch.setattr(app_module, "_get_sb", lambda: (_ for _ in ()).throw(RuntimeError("down")))
+    r = http.get("/")
+    assert r.headers.get("Cache-Control") == "no-store"

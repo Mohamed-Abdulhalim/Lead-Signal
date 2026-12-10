@@ -4,7 +4,7 @@ import re
 import time
 from xml.sax.saxutils import escape as xml_escape
 
-from flask import Flask, Response, jsonify, redirect, render_template, request
+from flask import Flask, Response, g, jsonify, redirect, render_template, request
 from supabase import create_client
 
 app = Flask(__name__)
@@ -95,6 +95,7 @@ def _cached(key, ttl, loader, fallback):
     try:
         value = _retry(loader)
     except Exception:
+        g.degraded = True
         return hit[1] if hit else fallback
     _cache[key] = (now, value)
     return value
@@ -310,6 +311,27 @@ def redirect_old_domain():
         return redirect(request.url.replace(OLD_HOST, "leadsignal.halim.pro"), code=301)
 
 
+PAGE_CACHE = "public, max-age=300, s-maxage=21600, stale-while-revalidate=86400"
+SEARCH_CACHE = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400"
+NOT_FOUND_CACHE = "public, max-age=300, s-maxage=3600"
+
+
+@app.after_request
+def edge_cache(resp):
+    if request.method not in ("GET", "HEAD") or "Cache-Control" in resp.headers:
+        return resp
+    if g.get("degraded"):
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+    if resp.status_code == 404:
+        resp.headers["Cache-Control"] = NOT_FOUND_CACHE
+    elif resp.status_code == 200 and request.path == "/search":
+        resp.headers["Cache-Control"] = SEARCH_CACHE
+    elif resp.status_code == 200 and request.path != "/health":
+        resp.headers["Cache-Control"] = PAGE_CACHE
+    return resp
+
+
 @app.get("/health")
 def health():
     return "ok", 200
@@ -400,6 +422,7 @@ def leads_page(slug):
         )
         sample_results = [_clean_item(r) for r in (_retry(q.execute).data or [])]
     except Exception:
+        g.degraded = True
         sample_results = []
 
     idx = combo_index()
