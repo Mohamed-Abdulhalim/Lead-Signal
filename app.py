@@ -395,10 +395,68 @@ def meta():
     return resp
 
 
+def indexable_by_location():
+    out = {}
+    for c in indexable_combos():
+        out.setdefault(c["location"], []).append(c)
+    return out
+
+
 @app.get("/leads")
 def leads_index():
-    combos = [{"slug": c["slug"], "label": c["label"]} for c in indexable_combos()]
-    return render_template("leads_index.html", combos=combos)
+    groups = {}
+    for location, combos in indexable_by_location().items():
+        place, country = _split_location(location)
+        groups.setdefault(country, []).append({
+            "href": f"/leads/in/{_slugify(location)}",
+            "label": _location_label(location, place),
+            "meta": f"{len(combos)} lists",
+        })
+    sections = [
+        {"heading": country, "cards": sorted(groups[country], key=lambda i: i["label"].lower())}
+        for country in sorted(groups)
+    ]
+    return render_template(
+        "leads_index.html",
+        sections=sections,
+        title="Business Leads by Location | LeadSignal",
+        description="Browse B2B business lead lists by city and country. Phone numbers, websites, addresses and ratings, with a free CSV export.",
+        canonical="/leads",
+        heading_top="Leads by",
+        heading_accent="location",
+        intro="Pick a city or region to see every business category with a ready lead list there.",
+        filter_hint="Filter by city or country, e.g. Cairo, London...",
+        crumb=None,
+    )
+
+
+@app.get("/leads/in/<loc_slug>")
+def leads_location(loc_slug):
+    match = None
+    for location, combos in indexable_by_location().items():
+        if _slugify(location) == loc_slug:
+            match = (location, combos)
+            break
+    if not match:
+        return render_template("404.html"), 404
+    location, combos = match
+    place, _country = _split_location(location)
+    items = [
+        {"href": f"/leads/{c['slug']}", "label": c["category"].title(), "meta": f"{c['n']:,} leads"}
+        for c in sorted(combos, key=lambda c: c["category"])
+    ]
+    return render_template(
+        "leads_index.html",
+        sections=[{"heading": None, "cards": items}],
+        title=f"Business Leads in {location}: {len(items)} Categories | LeadSignal",
+        description=f"B2B lead lists for {len(items)} business categories in {location}, with phone numbers, websites, addresses and ratings.",
+        canonical=f"/leads/in/{loc_slug}",
+        heading_top="Leads in",
+        heading_accent=place,
+        intro=f"Every business category with a ready lead list in {location}.",
+        filter_hint="Filter by category, e.g. dentists, gyms...",
+        crumb=location,
+    )
 
 
 @app.get("/leads/<slug>")
@@ -461,6 +519,7 @@ def leads_page(slug):
         related=related,
         nearby=nearby,
         noindex=total < SITEMAP_MIN_ROWS,
+        location_slug=_slugify(location),
     )
 
 
@@ -547,6 +606,7 @@ def search():
 @app.get("/sitemap.xml")
 def sitemap():
     urls = [f"{SITE_URL}/", f"{SITE_URL}/app", f"{SITE_URL}/leads"]
+    urls += [f"{SITE_URL}/leads/in/{_slugify(loc)}" for loc in sorted(indexable_by_location())]
     urls += [f"{SITE_URL}/leads/{c['slug']}" for c in indexable_combos()]
     body = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     body += [f"<url><loc>{xml_escape(u)}</loc></url>" for u in urls]

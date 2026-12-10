@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Business Leads by Category & Location | LeadSignal</title>
-<meta name="description" content="Browse B2B business lead lists by category and city. Phone numbers, websites, addresses and ratings — export to CSV instantly.">
-<link rel="canonical" href="https://leadsignal.halim.pro/leads"/>
+<title>{{ title }}</title>
+<meta name="description" content="{{ description }}">
+<link rel="canonical" href="https://leadsignal.halim.pro{{ canonical }}"/>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -38,7 +38,13 @@ nav{background:var(--black);border-bottom:3px solid var(--yellow);padding:0 24px
 .card{background:#fff;border:1.5px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;transition:border-color .15s,box-shadow .15s,transform .15s;}
 .card:hover{border-color:var(--red);box-shadow:0 4px 16px rgba(0,0,0,.08);transform:translateY(-2px);}
 .card-text{font-size:13px;font-weight:700;color:var(--black);line-height:1.3;}
-.card-arrow{color:var(--red);flex-shrink:0;}
+.card-meta{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap;}
+.card::after{content:"→";color:var(--red);font-weight:700;flex-shrink:0;}
+.group{margin-bottom:36px;}
+.group h2{font-family:var(--font-d);font-size:26px;font-weight:900;text-transform:uppercase;margin-bottom:12px;}
+.crumb{font-size:13px;color:rgba(255,255,255,.35);margin-bottom:14px;}
+.crumb a{color:rgba(255,255,255,.35);}
+.crumb a:hover{color:var(--yellow);}
 footer{background:var(--black);border-top:3px solid var(--yellow);padding:32px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;}
 .footer-brand{font-family:var(--font-d);font-size:20px;font-weight:900;color:#fff;text-transform:uppercase;}
 .footer-links{display:flex;gap:16px;}
@@ -60,25 +66,27 @@ footer{background:var(--black);border-top:3px solid var(--yellow);padding:32px 2
 
 <section class="hero">
   <div class="container">
+    {% if crumb %}<div class="crumb"><a href="/leads">All locations</a> › {{ crumb }}</div>{% endif %}
     <div class="eyebrow">B2B business leads</div>
-    <h1>Leads by <span>category</span><br>& location</h1>
-    <p>Browse pre-built lead lists by business type and city. Phone numbers, websites, addresses and ratings — export to CSV free.</p>
+    <h1>{{ heading_top }} <span>{{ heading_accent }}</span></h1>
+    <p>{{ intro }}</p>
   </div>
 </section>
 
 <main class="main">
   <div class="container">
     <div class="search-bar">
-      <input class="search-input" id="filter-input" type="text" placeholder="Filter by category or city — e.g. dentists, Cairo..."/>
+      <input class="search-input" id="filter-input" type="text" placeholder="{{ filter_hint }}"/>
     </div>
-    <div class="grid" id="grid">
-      {% for combo in combos %}
-      <a class="card" href="/leads/{{ combo.slug }}">
-        <span class="card-text">{{ combo.label }}</span>
-        <svg class="card-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-      </a>
-      {% endfor %}
-    </div>
+    {% for section in sections %}
+    <section class="group">
+      {% if section.heading %}<h2>{{ section.heading }}</h2>{% endif %}
+      <div class="grid">
+        {% for item in section.cards %}<a class="card" href="{{ item.href }}"><span class="card-text">{{ item.label }}</span><span class="card-meta">{{ item.meta }}</span></a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
   </div>
 </main>
 
@@ -93,11 +101,18 @@ footer{background:var(--black);border-top:3px solid var(--yellow);padding:32px 2
 
 <script>
 const input = document.getElementById('filter-input');
-const cards = document.querySelectorAll('#grid .card');
+const groups = document.querySelectorAll('.group');
 input.addEventListener('input', () => {
   const q = input.value.toLowerCase();
-  cards.forEach(c => {
-    c.classList.toggle('hidden', !c.textContent.toLowerCase().includes(q));
+  groups.forEach(g => {
+    const head = (g.querySelector('h2')?.textContent || '').toLowerCase();
+    let shown = 0;
+    g.querySelectorAll('.card').forEach(c => {
+      const hit = !q || head.includes(q) || c.textContent.toLowerCase().includes(q);
+      c.classList.toggle('hidden', !hit);
+      if (hit) shown++;
+    });
+    g.classList.toggle('hidden', shown === 0);
   });
 });
 </script>
