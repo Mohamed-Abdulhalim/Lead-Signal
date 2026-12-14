@@ -345,3 +345,10 @@ def test_sitemap_lists_location_pages(http):
 def test_leads_page_breadcrumb_links_to_location(http):
     html = http.get("/leads/gym-cairo-egypt").get_data(as_text=True)
     assert 'href="/leads/in/cairo-egypt"' in html
+
+
+@pytest.mark.parametrize("host", ["maps-scraper-gray.vercel.app", "leadsignal-app.vercel.app"])
+def test_old_hosts_redirect_to_main_domain(http, host):
+    resp = http.get("/leads?page=2", base_url=f"https://{host}")
+    assert resp.status_code == 301
+    assert resp.headers["Location"] == "https://leadsignal.halim.pro/leads?page=2"

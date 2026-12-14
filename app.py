@@ -14,7 +14,7 @@ SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "").strip()
 LEADS_TABLE = (os.environ.get("LEADS_TABLE") or os.environ.get("SUPABASE_TABLE") or "production_maps").strip()
 SITE_URL = "https://leadsignal.halim.pro"
 DATA_AS_OF = "October 15, 2026"
-OLD_HOST = "maps-scraper-gray.vercel.app"
+OLD_HOSTS = ("maps-scraper-gray.vercel.app", "leadsignal-app.vercel.app")
 
 PER_PAGE = 20
 MAX_PAGES = 5
@@ -307,8 +307,8 @@ def inject_globals():
 
 @app.before_request
 def redirect_old_domain():
-    if request.host == OLD_HOST:
-        return redirect(request.url.replace(OLD_HOST, "leadsignal.halim.pro"), code=301)
+    if request.host in OLD_HOSTS:
+        return redirect(request.url.replace(request.host, "leadsignal.halim.pro", 1), code=301)
 
 
 PAGE_CACHE = "public, max-age=300, s-maxage=21600, stale-while-revalidate=86400"
