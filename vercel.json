@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "routes": [
+    {
+      "src": "/.*",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(GPTBot|ClaudeBot|anthropic-ai|CCBot|Bytespider|Amazonbot|meta-externalagent|FacebookBot|cohere-ai|Diffbot|ImagesiftBot|Timpibot|omgili|AhrefsBot|SemrushBot|SiteAuditBot|MJ12bot|DotBot|DataForSeoBot|BLEXBot|Barkrowler|serpstatbot|Baiduspider|PetalBot|Sogou|YisouSpider|python-requests|python-urllib|Python-urllib|Scrapy|scrapy|Go-http-client|aiohttp|libwww-perl|okhttp|node-fetch|axios|Java/).*"
+        }
+      ],
+      "mitigate": { "action": "deny" }
+    },
+    {
+      "src": "/.*",
+      "missing": [{ "type": "header", "key": "user-agent" }],
+      "mitigate": { "action": "deny" }
+    },
+    {
+      "src": "/(?:.*/)?(?:wp-[^/]*|xmlrpc\\.php|\\.env[^/]*|\\.git|\\.aws|\\.ssh|\\.DS_Store|cgi-bin|phpmyadmin|[^/]*\\.(?:php|asp|aspx|jsp|cgi|bak|sql))(?:/.*)?",
+      "mitigate": { "action": "deny" }
+    }
+  ]
+}

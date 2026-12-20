@@ -294,19 +294,19 @@ def test_landing_faq_explains_data_age(http):
 def test_pages_are_cached_at_the_edge(http):
     for path in ["/", "/leads", "/leads/gym-cairo-egypt"]:
         cc = http.get(path).headers.get("Cache-Control", "")
-        assert "s-maxage=21600" in cc, path
+        assert "s-maxage=2592000" in cc, path
 
 
 def test_search_results_are_cached_at_the_edge(http):
     r = http.get("/search?location=Cairo,%20Egypt&category=gym")
     assert r.status_code == 200
-    assert "s-maxage=3600" in r.headers.get("Cache-Control", "")
+    assert "s-maxage=86400" in r.headers.get("Cache-Control", "")
 
 
-def test_unknown_page_404_is_cached_briefly(http):
+def test_unknown_page_404_is_cached(http):
     r = http.get("/leads/not-a-real-combo")
     assert r.status_code == 404
-    assert "s-maxage=3600" in r.headers.get("Cache-Control", "")
+    assert "s-maxage=604800" in r.headers.get("Cache-Control", "")
 
 
 def test_degraded_page_is_not_cached(http, monkeypatch):
@@ -330,7 +330,7 @@ def test_location_page_lists_its_categories(http):
     assert 'href="/leads/gym-cairo-egypt"' in html
     assert 'href="/leads/dentists-cairo-egypt"' in html
     assert "london" not in html.lower().split("<main")[1]
-    assert "s-maxage=21600" in r.headers.get("Cache-Control", "")
+    assert "s-maxage=2592000" in r.headers.get("Cache-Control", "")
 
 
 def test_unknown_location_page_404(http):
@@ -352,3 +352,46 @@ def test_old_hosts_redirect_to_main_domain(http, host):
     resp = http.get("/leads?page=2", base_url=f"https://{host}")
     assert resp.status_code == 301
     assert resp.headers["Location"] == "https://leadsignal.halim.pro/leads?page=2"
+
+
+def test_robots_blocks_training_and_seo_crawlers_but_not_search(http):
+    body = http.get("/robots.txt").get_data(as_text=True)
+    assert "User-agent: GPTBot" in body
+    assert "User-agent: AhrefsBot" in body
+    assert "Googlebot" not in body
+    assert "Disallow: /search" in body
+    assert "Sitemap: https://leadsignal.halim.pro/sitemap.xml" in body
+
+
+def test_query_string_on_lead_pages_redirects_to_clean_url(http):
+    r = http.get("/leads/gym-cairo-egypt?utm_source=x&rnd=123")
+    assert r.status_code == 301
+    assert r.headers["Location"].endswith("/leads/gym-cairo-egypt")
+    assert "s-maxage=2592000" in r.headers.get("Cache-Control", "")
+
+
+def test_query_string_kept_on_app_and_search(http):
+    assert http.get("/app?location=Cairo,%20Egypt").status_code == 200
+    assert http.get("/search?location=Cairo,%20Egypt&category=gym").status_code == 200
+
+
+def test_lead_pages_link_external_stylesheet(http):
+    html = http.get("/leads/gym-cairo-egypt").get_data(as_text=True)
+    assert '<link rel="stylesheet" href="/css/leads-page.css">' in html
+    assert "<style>" not in html
+    css = http.get("/css/leads-page.css")
+    assert css.status_code == 200
+    assert b"--red" in css.data
+
+
+def test_vercel_json_rules_stay_within_hobby_limit():
+    import json
+    cfg = json.loads((Path(__file__).resolve().parent.parent / "vercel.json").read_text())
+    rules = [r for r in cfg["routes"] if "mitigate" in r]
+    assert 0 < len(rules) <= 3
+    ua = next(r for r in rules if "has" in r)["has"][0]["value"]
+    import re
+    pattern = re.compile("^" + ua + "$")
+    assert pattern.match("Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)")
+    assert not pattern.match("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
+    assert not pattern.match("Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)")

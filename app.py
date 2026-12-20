@@ -4,7 +4,7 @@ import re
 import time
 from xml.sax.saxutils import escape as xml_escape
 
-from flask import Flask, Response, g, jsonify, redirect, render_template, request
+from flask import Flask, Response, g, jsonify, redirect, render_template, request, send_from_directory
 from supabase import create_client
 
 app = Flask(__name__)
@@ -20,9 +20,9 @@ PER_PAGE = 20
 MAX_PAGES = 5
 EXPORT_ROWS = PER_PAGE * MAX_PAGES
 SITEMAP_MIN_ROWS = 20
-META_TTL = 900
-COMBOS_TTL = 3600
-STATS_TTL = 900
+META_TTL = 86400
+COMBOS_TTL = 86400
+STATS_TTL = 86400
 
 SEARCH_COLUMNS = (
     "id,name,correct_name,category,query_location,address_line,"
@@ -311,9 +311,16 @@ def redirect_old_domain():
         return redirect(request.url.replace(request.host, "leadsignal.halim.pro", 1), code=301)
 
 
-PAGE_CACHE = "public, max-age=300, s-maxage=21600, stale-while-revalidate=86400"
-SEARCH_CACHE = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400"
-NOT_FOUND_CACHE = "public, max-age=300, s-maxage=3600"
+@app.before_request
+def drop_query_on_static_pages():
+    if request.method == "GET" and request.query_string and (request.path == "/privacy" or request.path.startswith("/leads")):
+        return redirect(request.path, code=301)
+
+
+PAGE_CACHE = "public, max-age=3600, s-maxage=2592000, stale-while-revalidate=2592000"
+SEARCH_CACHE = "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800"
+NOT_FOUND_CACHE = "public, max-age=3600, s-maxage=604800"
+REDIRECT_CACHE = "public, max-age=86400, s-maxage=2592000"
 
 
 @app.after_request
@@ -325,11 +332,18 @@ def edge_cache(resp):
         return resp
     if resp.status_code == 404:
         resp.headers["Cache-Control"] = NOT_FOUND_CACHE
+    elif resp.status_code == 301:
+        resp.headers["Cache-Control"] = REDIRECT_CACHE
     elif resp.status_code == 200 and request.path == "/search":
         resp.headers["Cache-Control"] = SEARCH_CACHE
     elif resp.status_code == 200 and request.path != "/health":
         resp.headers["Cache-Control"] = PAGE_CACHE
     return resp
+
+
+@app.get("/css/<path:name>")
+def css(name):
+    return send_from_directory(os.path.join(app.root_path, "public", "css"), name)
 
 
 @app.get("/health")
@@ -346,7 +360,7 @@ def stats():
         "locations": int(s.get("locations") or 0),
         "categories": int(s.get("categories") or 0),
     })
-    resp.headers["Cache-Control"] = "public, max-age=300, s-maxage=900"
+    resp.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
     return resp
 
 
@@ -384,14 +398,14 @@ def categories():
         return jsonify({"location": "", "items": [], "error": "location_required"}), 400
     items = categories_for(location)
     resp = jsonify({"location": location, "items": items, "total": sum(i["n"] for i in items)})
-    resp.headers["Cache-Control"] = "public, max-age=300, s-maxage=3600"
+    resp.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
     return resp
 
 
 @app.get("/meta")
 def meta():
     resp = jsonify(lead_meta())
-    resp.headers["Cache-Control"] = "public, max-age=300, s-maxage=900"
+    resp.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
     return resp
 
 
@@ -612,13 +626,26 @@ def sitemap():
     body += [f"<url><loc>{xml_escape(u)}</loc></url>" for u in urls]
     body.append("</urlset>")
     resp = Response("\n".join(body), mimetype="application/xml")
-    resp.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
+    resp.headers["Cache-Control"] = "public, max-age=86400, s-maxage=604800"
     return resp
+
+
+BLOCKED_CRAWLERS = (
+    "GPTBot", "ClaudeBot", "anthropic-ai", "CCBot", "Google-Extended", "Applebot-Extended",
+    "Bytespider", "Amazonbot", "meta-externalagent", "FacebookBot", "cohere-ai", "Diffbot",
+    "ImagesiftBot", "Timpibot", "omgili", "AhrefsBot", "SemrushBot", "MJ12bot", "DotBot",
+    "DataForSeoBot", "BLEXBot", "Barkrowler", "serpstatbot", "Baiduspider", "PetalBot", "Sogou",
+)
 
 
 @app.route("/robots.txt")
 def robots_txt():
-    body = "User-agent: *\nDisallow: /search\nDisallow: /meta\nDisallow: /stats\nDisallow: /categories\n\nSitemap: " + SITE_URL + "/sitemap.xml\n"
+    blocked = "".join(f"User-agent: {name}\n" for name in BLOCKED_CRAWLERS)
+    body = (
+        blocked + "Disallow: /\n\n"
+        "User-agent: *\nCrawl-delay: 5\nDisallow: /search\nDisallow: /meta\nDisallow: /stats\nDisallow: /categories\n\n"
+        "Sitemap: " + SITE_URL + "/sitemap.xml\n"
+    )
     return Response(body, mimetype="text/plain")
 
 
